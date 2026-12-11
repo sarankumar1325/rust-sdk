@@ -607,6 +607,9 @@ fn build_skill(
 /// Parse the YAML block between the leading `---` lines of a `SKILL.md`.
 fn parse_frontmatter(bytes: &[u8]) -> Result<SkillFrontmatter, String> {
     let text = std::str::from_utf8(bytes).map_err(|_| "SKILL.md is not UTF-8".to_string())?;
+    // Editors on Windows often save UTF-8 with a byte order mark; it is not part
+    // of the opening `---`.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut lines = text.split_inclusive('\n');
     if lines.next().map(str::trim_end) != Some("---") {
         return Err("SKILL.md does not start with a --- frontmatter block".into());
@@ -961,6 +964,16 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["healthy"]
         );
+    }
+
+    #[test]
+    fn parse_frontmatter_accepts_a_leading_byte_order_mark() {
+        let frontmatter =
+            parse_frontmatter(b"\xEF\xBB\xBF---\r\nname: notes\r\ndescription: Notes\r\n---\r\n")
+                .unwrap();
+
+        assert_eq!(frontmatter.name, "notes");
+        assert_eq!(frontmatter.description, "Notes");
     }
 
     #[test]
